@@ -102,6 +102,26 @@ var Target = ""
 // M_Local (local service), or M_Proximity (proximity-based routing).
 var Method = ifs.M_Leader
 
+// serviceMethods holds per-service overrides of Method, keyed by serviceKey.
+// It is written only before the server starts, so it is read without a lock.
+var serviceMethods = map[string]ifs.MulticastMode{}
+
+// SetServiceMethod overrides Method for one service: a service whose replicas
+// can each answer any request (no transactions, no leader-only state) can be
+// sent to the nearest replica instead of its leader. Every other service keeps
+// Method. Call it before the server starts.
+func SetServiceMethod(serviceName string, serviceArea byte, method ifs.MulticastMode) {
+	serviceMethods[serviceKey(serviceName, serviceArea)] = method
+}
+
+// methodOf returns the routing method for a service.
+func methodOf(serviceName string, serviceArea byte) ifs.MulticastMode {
+	if m, ok := serviceMethods[serviceKey(serviceName, serviceArea)]; ok {
+		return m
+	}
+	return Method
+}
+
 // ServiceName returns the name of the service this handler manages.
 func (this *ServiceHandler) ServiceName() string {
 	return this.serviceName

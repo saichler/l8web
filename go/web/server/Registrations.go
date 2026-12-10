@@ -84,17 +84,18 @@ func (this *registrations) take(aaaId string) []*registration {
 	return result
 }
 
-// forward routes a request to a service by the configured Target / Method,
+// forward routes a request to a service by the configured Target / Method
+// (or the service's own method, SetServiceMethod),
 // the one routing rule for both client requests and server-side unregisters.
 func forward(vnic ifs.IVNic, serviceName string, serviceArea byte, action ifs.Action,
 	body interface{}, timeout int, aaaId string) ifs.IElements {
 	if Target != "" {
 		return vnic.Request(Target, serviceName, serviceArea, action, body, timeout, aaaId)
 	}
-	if Method == ifs.M_Leader {
+	switch methodOf(serviceName, serviceArea) {
+	case ifs.M_Leader:
 		return vnic.LeaderRequest(serviceName, serviceArea, action, body, timeout, aaaId)
-	}
-	if Method == ifs.M_Local {
+	case ifs.M_Local:
 		return vnic.LocalRequest(serviceName, serviceArea, action, body, timeout, aaaId)
 	}
 	return vnic.ProximityRequest(serviceName, serviceArea, action, body, timeout, aaaId)
