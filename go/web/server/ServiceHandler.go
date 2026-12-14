@@ -29,7 +29,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/saichler/l8bus/go/overlay/health"
 	"github.com/saichler/l8types/go/ifs"
@@ -146,36 +145,7 @@ func (this *ServiceHandler) ServiceArea() byte {
 //
 // Returns HTTP 401 Unauthorized if authentication fails, HTTP 400 Bad Request
 // for parsing errors, or HTTP 200 OK with JSON response on success.
-// SlowRequestSeconds: a request that takes longer logs its stage timings.
-// TEMPORARY diagnostic for the scale-test hangs; remove once the root cause is found.
-var SlowRequestSeconds = 5.0
-
-type stageTimes struct {
-	start, auth, body, parse, bus time.Time
-	err                           string
-}
-
-func since(from, to time.Time) string {
-	if from.IsZero() || to.IsZero() {
-		return "-"
-	}
-	return strconv.FormatInt(to.Sub(from).Milliseconds(), 10) + "ms"
-}
-
-func (this *stageTimes) logIfSlow(serviceName, method string) {
-	end := time.Now()
-	if end.Sub(this.start).Seconds() < SlowRequestSeconds {
-		return
-	}
-	fmt.Println("WEB SLOW ", method, " ", serviceName, " total=", since(this.start, end),
-		" auth=", since(this.start, this.auth), " body=", since(this.auth, this.body),
-		" parse=", since(this.body, this.parse), " bus=", since(this.parse, this.bus),
-		" write=", since(this.bus, end), " err=", this.err)
-}
-
 func (this *ServiceHandler) serveHttp(w http.ResponseWriter, r *http.Request) {
-	st := &stageTimes{start: time.Now()}
-	defer st.logIfSlow(this.serviceName, r.Method)
 	aaaid := ""
 	if this.authEnabled {
 		bearer := r.Header.Get("Authorization")
@@ -195,7 +165,6 @@ func (this *ServiceHandler) serveHttp(w http.ResponseWriter, r *http.Request) {
 		}
 		aaaid = id
 	}
-	st.auth = time.Now()
 
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -205,7 +174,6 @@ func (this *ServiceHandler) serveHttp(w http.ResponseWriter, r *http.Request) {
 		fmt.Println("Failed to read body for method " + r.Method + "\n")
 		return
 	}
-	st.body = time.Now()
 
 	if strings.ToLower(r.Method) == "get" && (data == nil || len(data) == 0) {
 		qData := r.URL.Query().Get("body")
@@ -230,7 +198,6 @@ func (this *ServiceHandler) serveHttp(w http.ResponseWriter, r *http.Request) {
 		q.AaaId = aaaid
 		fmt.Println("DEBUG serveHttp stamped q.AaaId=", q.AaaId, " text=", q.Text)
 	}
-	st.parse = time.Now()
 	var elems ifs.IElements
 
 	timeout := this.timeout()
@@ -247,10 +214,8 @@ func (this *ServiceHandler) serveHttp(w http.ResponseWriter, r *http.Request) {
 	} else {
 		elems = forward(this.vnic, this.serviceName, this.serviceArea, action, body, timeout, aaaid)
 	}
-	st.bus = time.Now()
 
 	if elems.Error() != nil {
-		st.err = elems.Error().Error()
 		w.WriteHeader(http.StatusBadRequest)
 		w.Write([]byte("Error from single request:"))
 		w.Write([]byte(elems.Error().Error()))
