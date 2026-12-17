@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/saichler/l8reflect/go/reflect/helping"
 	"github.com/saichler/l8srlz/go/serialize/object"
 	"github.com/saichler/l8types/go/ifs"
 	"github.com/saichler/l8types/go/types/l8api"
@@ -218,6 +219,8 @@ func (this *WebSocketManager) OnNotification(notification *l8notify.L8Notificati
 		if raw != nil {
 			obj := object.NewDecode(raw, 0, this.vnic.Resources().Registry())
 			if item, derr := obj.Get(); derr == nil && item != nil {
+				// Pushes always go to users, so never with the secret fields.
+				item, _ = helping.CloneWithoutSecrets(this.vnic.Resources().Introspector(), item)
 				if pbItem, ok := item.(proto.Message); ok {
 					marshalOptions := protojson.MarshalOptions{UseEnumNumbers: true}
 					if recordJSON, merr := marshalOptions.Marshal(pbItem); merr == nil {
